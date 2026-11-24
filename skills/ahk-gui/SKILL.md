@@ -45,9 +45,14 @@ library, which is not bundled here.
 
 Read when the showcase doesn't cover what you need:
 
-1. `${CLAUDE_PLUGIN_ROOT}/Modules/Module_GUI.md` — the whole GUI domain: constructor, control types, event binding,
-   the Positioning Options table, `gForm()`, dependency injection, the form-field component system and
-   field validation. (Absorbed the former `Module_GUI_Extensive.md`.)
+1. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_GUI.md` — the whole GUI domain: constructor, control
+   types, event binding, the Positioning Options table, `gForm()`, dependency injection, the form-field component
+   system and field validation. Layout work lives in `TIER 3` to `TIER 6`; ListView and TreeView in `TIER 2`.
+
+Read a module by section, not whole. Every module opens with `API QUICK-REFERENCE` and
+`AHK V2 CONSTRAINTS` and closes with `ANTI-PATTERNS`; read those, then only the `TIER`
+sections the task needs. To find them, Grep the module for `^## ` with line numbers and
+Read each section with `offset` at its heading and `limit` up to the next one.
 
 ## Positioning — the one convention that isn't inferable
 

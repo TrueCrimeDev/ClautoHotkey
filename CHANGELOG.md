@@ -73,8 +73,24 @@ All notable changes to the ClautoHotkey project will be documented in this file.
   `hooks_smoke.sh` asks the interpreter whether it parses each spelling: a
   parsed file must skip the probe, a rejected one must be blocked as a syntax
   error (alpha.38 accepts only `#Import AHK ...`).
+- `Tools/tests/skill_triggers.sh` + `skill_triggers.tsv`: sends each prompt to a
+  headless `claude -p` with only this plugin loaded and checks which skill the
+  session invokes; `none` cases check that no `ahk-*` skill fires. Billed per case,
+  so `--limit`, `--model`, `--budget` and `--turns` bound a run, and it stops at
+  the first session whose init event shows the plugin did not load.
+- `lint_harness.py`: a skill, agent or command that names a module over 20 KB
+  must say to read it by section or grep it (`--module-read-max`), and
+  `plugin.json`, the marketplace entry and `package.json` must carry one version.
 
 ### Changed
+- `inject-rules.sh` reads every rule in one awk pass and stops before it when the
+  session has already been handed every rule: 0.2–0.4 s per Write or Edit under
+  Git Bash, down from 1.8–3.0 s, with the same rules chosen.
+- The knowledge skills read a module over 20 KB by section (grep its `## `
+  headings, then read only the sections the task needs) instead of whole;
+  `/ahk-oop` and `/ahk-ref` load only the modules the task touches, and
+  `/ahk-gui-gen` no longer re-reads the `Module_GUI.md` that `/ahk-gui` loaded.
+- `marketplace.json` carries the plugin version (1.3.0) like `plugin.json`.
 - **Scripts that use the module system are refused by tiers 2 and 3, not run.**
   The preflight used to match only `#Import AHK ...`. It now matches `#Import` in
   any spelling, the `Import` statement and `#Module`: the shim's shadows are
@@ -144,6 +160,12 @@ All notable changes to the ClautoHotkey project will be documented in this file.
   and fork-reference path in the interpreter rule, the orchestrator agent's entry
   points (one project's scripts, now `MAIN_SCRIPT`), and two files the notices
   listed that are not in the repo.
+
+### Removed
+- The seven `/spec-*` commands. The README points to
+  [superpowers](https://github.com/obra/superpowers) for a plan and execute workflow.
+- The root `agents.md`, an unreferenced early prompt that OpenCode and Codex would
+  have loaded as project instructions inside a clone.
 
 ## [1.2.0] - 2026-10-01
 

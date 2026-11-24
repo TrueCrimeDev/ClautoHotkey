@@ -24,6 +24,10 @@ Checks:
   paths     every Tools/, hooks/, skills/, agents/, rules/, commands/, Lib/,
             Modules/ or lessons/ file named in the docs, skills, agents, rules,
             commands or lessons exists
+  modules   a skill, agent or command that names a module over the read cap
+            (20 KB) says to read it by section or grep it, and that module has
+            sections to read it by
+  versions  plugin.json, the marketplace entry and package.json agree
   lessons   every entry carries cue, lesson, evidence, confidence, a known status,
             and INDEX.md matches the entries on disk
   always-on chars that reach every session (CLAUDE.md) plus every .ahk edit
@@ -266,6 +270,77 @@ def check_refs(rep: Report) -> None:
                 rep.error(key[0], f"names `{rel}`, which does not exist")
 
 
+def module_sections(path: pathlib.Path) -> int:
+    """Section starts a reader can grep for: `## ` headings, or the `<tag>` lines
+    Module_Instructions.md uses instead."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return len(re.findall(r"^(?:## |<[a-z_]+>\s*$)", text, re.M))
+
+
+def check_module_reads(rep: Report, max_bytes: int) -> None:
+    """A skill that hands the model a whole module pays for all of it on every
+    invocation, and the read is gone again at the next compaction. Past the cap a
+    module is read by section: grep its headings, then read only what the task needs."""
+    files: list[pathlib.Path] = []
+    for sub in ("skills", "agents", "commands"):
+        if (ROOT / sub).is_dir():
+            files += sorted((ROOT / sub).rglob("*.md"))
+    pattern = re.compile(r"Modules/((?:Supplemental/)?Module_[A-Za-z_]+\.md)")
+    item_start = re.compile(r"^\s*(?:\d+\.|[-*])\s")
+    checked: set[str] = set()
+    for f in files:
+        where = f.relative_to(ROOT).as_posix()
+        # A list item or paragraph with its wrapped continuation lines, so an
+        # instruction split across two lines is read as one.
+        blocks: list[str] = []
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not blocks or not line.strip() or item_start.match(line):
+                blocks.append(line)
+            else:
+                blocks[-1] += " " + line.strip()
+        for block in blocks:
+            for m in pattern.finditer(block):
+                module = ROOT / "Modules" / m.group(1)
+                if not module.is_file() or module.stat().st_size <= max_bytes:
+                    continue
+                by_section = re.search(r"by section", block, re.I)
+                if not by_section and not re.search(r"\bgrep\b", block, re.I):
+                    rep.error(where, f"names `Modules/{m.group(1)}` ({module.stat().st_size // 1000} KB) without "
+                                     f"saying to read it by section or grep it; past {max_bytes // 1000} KB a "
+                                     "module is never read whole")
+                if by_section and m.group(1) not in checked:
+                    checked.add(m.group(1))
+                    if module_sections(module) < 2:
+                        rep.error(f"Modules/{m.group(1)}", "is to be read by section but has no `## ` or "
+                                                         "`<tag>` sections to read it by")
+
+
+def check_versions(rep: Report) -> None:
+    """The plugin manifest, the marketplace entry and the npm package ship the same
+    tree, so they carry one version."""
+    found: dict[str, str] = {}
+    sources = {
+        ".claude-plugin/plugin.json": ("version", lambda d: d.get("version")),
+        ".claude-plugin/marketplace.json": ("plugins[0].version", lambda d: (d.get("plugins") or [{}])[0].get("version")),
+        "package.json": ("version", lambda d: d.get("version")),
+    }
+    for rel, (field, get) in sources.items():
+        path = ROOT / rel
+        if not path.is_file():
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        version = get(data)
+        if not version:
+            rep.error(rel, f"has no `{field}`")
+        else:
+            found[rel] = version
+        meta = data.get("metadata", {}).get("version") if isinstance(data.get("metadata"), dict) else None
+        if meta:
+            found[f"{rel} metadata"] = meta
+    if len(set(found.values())) > 1:
+        rep.error("versions", ", ".join(f"{rel} {v}" for rel, v in found.items()) + " must match")
+
+
 def check_lessons(rep: Report, fix: bool) -> int:
     items = lessons.entries()
     for item in items:
@@ -325,6 +400,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--always-on-max", type=int, default=26000,
                     help="warn when CLAUDE.md plus the rules that fire on every .ahk exceed this many chars "
                          "(default 26000: just above the 2026-10-18 baseline, so growth is flagged, not the status quo)")
+    ap.add_argument("--module-read-max", type=int, default=20000,
+                    help="a module bigger than this many bytes must be read by section (default 20000, the size "
+                         "at which Claude Code truncates a skill it re-attaches after compaction)")
     args = ap.parse_args(argv)
 
     rep = Report()
@@ -335,6 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     n_rules, rules_always = check_rules(rep, primer)
     n_hooks = check_hooks(rep)
     check_refs(rep)
+    check_module_reads(rep, args.module_read_max)
+    check_versions(rep)
     n_lessons = check_lessons(rep, args.fix)
     check_counts(rep, docs, n_skills, n_agents, n_rules)
 

@@ -230,7 +230,7 @@ Fire automatically across the Claude Code lifecycle:
 | PostToolUseFailure | `error-logger` | Appends failed interpreter runs and edits to `error-log.jsonl` (feeds `/ahk-mistakes`) |
 | Stop / Notification | `session-event-logger` | Session-event logging |
 
-(`check-ahk-connection` and `post-capture-guidance` add hints for the optional debug MCP; `_harness-env.sh` is the shared config loader every hook sources. `Tools/tests/hooks_smoke.sh` feeds every one of them a payload and checks what comes back; `Tools/tests/reload_logic.sh` does the same for the reload's PowerShell.)
+(`check-ahk-connection` and `post-capture-guidance` add hints for the optional debug MCP; `_harness-env.sh` is the shared config loader every hook sources. `Tools/tests/hooks_smoke.sh` feeds every one of them a payload and checks what comes back; `Tools/tests/reload_logic.sh` does the same for the reload's PowerShell. `Tools/tests/skill_triggers.sh` sends the prompts in `skill_triggers.tsv` to a headless `claude -p` with only this plugin loaded and checks which skill each session invokes; every case is a billed session, so `--limit N` runs the first N.)
 
 ### Analysis Harness
 
@@ -285,7 +285,11 @@ Slash commands in `commands/`:
 | Command | What it does |
 |---------|--------------|
 | `/prime-ahk` | Prime AHK project context — recent work, running scripts, modified files, recent failures |
-| `/spec-create` → `/spec-status` | Spec-driven workflow: `spec-create`, `spec-requirements`, `spec-design`, `spec-tasks`, `spec-execute`, `spec-list`, `spec-status` |
+
+ClautoHotkey has no planning workflow of its own. For brainstorm, plan, execute and
+review, install [superpowers](https://github.com/obra/superpowers) next to it:
+superpowers supplies the process skills, ClautoHotkey the AHK knowledge and the edit
+validation.
 
 ---
 

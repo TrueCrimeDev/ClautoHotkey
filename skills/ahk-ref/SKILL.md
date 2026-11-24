@@ -12,16 +12,21 @@ description: >
 
 # AHK v2 Comprehensive Reference Skill
 
-When this skill is invoked, load the following module files:
+When this skill is invoked, pick the modules the task touches and read the large ones by section:
 
-1. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_Instructions.md` — the baseline: engineering standards, syntax
-   rules, the keyword and directive reference, and the diagnostic checklist
-2. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_DataStructures.md` — Map usage, nested containers, structured data
+1. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_Instructions.md` — the baseline: engineering standards,
+   syntax rules, the keyword and directive reference, and the diagnostic checklist. Its sections start at `<tag>`
+   lines (`<ahk_syntax_standards>`, `<diagnostic_checklist>`, `<keyword_reference>`, ...), not `## ` headings.
+2. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_DataStructures.md` — Map usage, nested containers, structured data
 3. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_Formatting.md` — the house formatting standard
-4. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_FatArrows.md` — fat-arrow limits, callbacks, `.Bind()`
-5. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_JSDOC.md` — JSDoc conventions (load when documenting code)
-6. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_MiniExamples.md` — a corpus of official-documentation
+4. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_FatArrows.md` — fat-arrow limits, callbacks, `.Bind()`
+5. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_JSDOC.md` — JSDoc conventions (load when documenting code)
+6. `${CLAUDE_PLUGIN_ROOT}/Modules/Supplemental/Module_MiniExamples.md` — a corpus of official-documentation
    examples; grep it for a known-good use of a specific built-in rather than reading it whole
+
+To read by section, Grep the module for its section starts with line numbers (`^## `, or
+`^<[a-z_]+>$` in `Module_Instructions.md`), then Read each section you need with `offset` at
+its first line and `limit` up to the next one. No module over 20 KB is read whole.
 
 ## Module Routing Table
 

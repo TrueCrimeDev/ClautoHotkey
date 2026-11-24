@@ -13,10 +13,15 @@ description: >
 
 When this skill is invoked, load the following module files:
 
-1. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_TextProcessing.md` — string operations, `Format()`, and the whole
-   regex domain: quote-in-pattern escaping, backslash levels, `~=`, global-match iteration, the anchored-
-   validator trap, and a pre-escaped PCRE pattern table. (Absorbed the former `Module_Regex.md` on 2026-08-26.)
+1. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_TextProcessing.md` — string operations, `Format()`, and
+   the whole regex domain: quote-in-pattern escaping, backslash levels, `~=`, global-match iteration, the anchored-
+   validator trap, and a pre-escaped PCRE pattern table. Regex work starts at `TIER 4`.
 2. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_Escapes.md` — escape sequences, quote handling, special characters
+
+Read a module by section, not whole. Every module opens with `API QUICK-REFERENCE` and
+`AHK V2 CONSTRAINTS` and closes with `ANTI-PATTERNS`; read those, then only the `TIER`
+sections the task needs. To find them, Grep the module for `^## ` with line numbers and
+Read each section with `offset` at its heading and `limit` up to the next one.
 
 ## Critical Text Rules (Always Apply)
 

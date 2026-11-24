@@ -14,8 +14,9 @@ Generate complete, production-quality GUIs from natural language descriptions.
 ## Before Generating
 
 1. **Invoke** `/ahk-gui` skill to load GUI module knowledge
-2. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_GUI.md` — construction, controls, events, the Positioning Options
-   table, `gForm()`, dependency injection, the form-field component system and field validation
+2. **Read by section** the parts of `${CLAUDE_PLUGIN_ROOT}/Modules/Module_GUI.md` that `/ahk-gui` did not already
+   load and this layout needs: `TIER 4 — Mathematical Layout System` for computed positions, `TIER 7` for
+   `gForm()`, `TIER 9` and `TIER 10` for form fields and validation. Grep `^## ` with line numbers to find them.
 
 ## Generation Workflow
 

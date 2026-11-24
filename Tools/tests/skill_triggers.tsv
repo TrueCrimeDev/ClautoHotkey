@@ -1,0 +1,21 @@
+# Prompt -> the skill a session should reach for. One case per line: the expected skill,
+# a tab, then the prompt exactly as a user would type it. `none` means no ahk-* skill may
+# fire. Order matters for --limit: the first three cover a knowledge skill, a fix and a
+# negative case.
+ahk-gui	Make the buttons in my AutoHotkey v2 settings window line up, and stop them overlapping when I resize it.
+ahk-fix	My AHK v2 script throws UnsetError on line 42 when I click the tray icon. Why?
+none	Write a Python function that reverses a string.
+ahk-gui-gen	Build me an AutoHotkey v2 window with a search box, a ListView of results and a Close button.
+ahk-oop	In AutoHotkey v2, how should I structure a base class and two subclasses that share a Save method?
+ahk-text	Write an AutoHotkey v2 RegExMatch pattern that pulls every email address out of a string.
+ahk-convert	Convert this AutoHotkey v1 line to v2: StringReplace, out, in, foo, bar, All
+ahk-dllcall	How do I call GetCursorPos from AutoHotkey v2 and read the POINT struct it fills?
+ahk-com	Use AutoHotkey v2 to open Excel and write hello into cell A1.
+ahk-winapi	Give my AutoHotkey v2 GUI a dark title bar and a Mica backdrop on Windows 11.
+ahk-versions	Will a script that uses Print() and Eval() run on stock AutoHotkey v2.0?
+ahk-eval	What does StrSplit("a,b,c", ",").Length return in AHK v2? Evaluate it.
+ahk-new-class	Scaffold a new AutoHotkey v2 class called ClipboardHistory.
+ahk-modernize	Modernize the old patterns in this AHK v2 code: obj := new Foo(), x = 5, sh := ComObjCreate("Shell.Application")
+ahk-audit-errors	Audit my AutoHotkey script for empty catch blocks and swallowed errors.
+ahk-docs	Look up the AHK v2 docs for the Period parameter of SetTimer.
+none	What is the capital of France?

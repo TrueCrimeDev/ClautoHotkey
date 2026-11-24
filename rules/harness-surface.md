@@ -30,4 +30,6 @@ Before finishing, `python Tools/lint_harness.py` must report no errors. It check
 
 A hook that reads a field the host does not send, or answers in a shape the host drops, passes that lint and does nothing in every session. After touching `hooks/`, run `bash Tools/tests/hooks_smoke.sh`: it feeds each hook the payload Claude Code sends and checks what comes back.
 
+A skill's `description` decides whether a session ever opens it, and no lint can tell whether it works. Before and after changing one, run `bash Tools/tests/skill_triggers.sh` (billed per case; `--limit N` runs the first N of `skill_triggers.tsv`) and keep the change only if the trigger rate holds or improves. A skill, agent or command that names a module over 20 KB says to read it by section; the lint enforces it.
+
 A change that comes out of a mistake gets a lesson (`python Tools/lessons.py add ...`, format in `lessons/INDEX.md`). A recurring error whose cause is not verified stays a `Tools/lessons.py propose` row, not a lesson.

@@ -13,11 +13,16 @@ description: >
 
 When this skill is invoked, load the following module files:
 
-1. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_Errors.md` — the whole error domain: class hierarchy, clause
-   ordering, symptom triage, diagnostic instrumentation, anti-patterns, and the diagnostic checklist.
-   (Absorbed the former `Module_ErrorHandling.md` and `Module_Debug.md` on 2026-08-26.)
+1. **Read by section** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_Errors.md` — the whole error domain: class hierarchy,
+   clause ordering, symptom triage, diagnostic instrumentation, anti-patterns, and the diagnostic checklist.
+   Start with `TIER 9 — Symptom Triage` and `ERROR DIAGNOSTIC CHECKLIST`, then the tier the error type points to.
 2. **Read** `${CLAUDE_PLUGIN_ROOT}/Modules/Module_Versions.md` when the symptom looks version-dependent — a
    construct that works on one build and not another.
+
+Read a module by section, not whole. Every module opens with `API QUICK-REFERENCE` and
+`AHK V2 CONSTRAINTS` and closes with `ANTI-PATTERNS`; read those, then only the `TIER`
+sections the task needs. To find them, Grep the module for `^## ` with line numbers and
+Read each section with `offset` at its heading and `limit` up to the next one.
 
 ## Get the facts before reading code
 

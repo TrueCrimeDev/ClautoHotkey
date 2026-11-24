@@ -13,134 +13,162 @@
 #   build:     "fork" keeps the rule for the +Console fork (AHK_DIAG_JSON=1), so a
 #              stock install is not handed notes on features it does not have
 # A rule matches on a path glob or a contains string; build then narrows it.
+#
+# This runs before every Write and Edit, so it forks as little as it can: under Git
+# Bash each fork costs tens of milliseconds. One jq call reads the payload, one awk
+# pass reads every rule, and a session that has already seen every rule stops
+# before either rule work or awk runs.
 
-source "$(dirname "${BASH_SOURCE[0]}")/_harness-env.sh"
+_here="${BASH_SOURCE[0]}"
+case "$_here" in
+    */*|*\\*) _here="${_here%[/\\]*}" ;;
+    *)        _here="." ;;
+esac
+source "$_here/_harness-env.sh"
 
 input=$(cat)
 harness_need_jq || exit 1
-file_path=$(echo "$input" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
-session_id=$(echo "$input" | jq -r '.session_id // "default"' 2>/dev/null)
+# Three fields in one call: the path, the session, then what this edit writes
+# (Write sends content, Edit sends new_string), which may span many lines.
+payload=$(jq -r '(.tool_input.file_path // ""), (.session_id // "default"),
+    ((.tool_input.content // "") + "\n" + (.tool_input.new_string // ""))' <<<"$input" 2>/dev/null)
+file_path="${payload%%$'\n'*}"
+payload="${payload#*$'\n'}"
+session_id="${payload%%$'\n'*}"
+incoming="${payload#*$'\n'}"
 [[ -z "$file_path" ]] && exit 0
-# What this edit writes: Write sends content, Edit sends new_string.
-incoming=$(echo "$input" | jq -r '(.tool_input.content // "") + "\n" + (.tool_input.new_string // "")' 2>/dev/null)
 
-RULES_DIR="$(dirname "${BASH_SOURCE[0]}")/../rules"
+RULES_DIR="$_here/../rules"
 [[ -d "$RULES_DIR" ]] || exit 0
+
+seen="/tmp/claude-rules-injected-$session_id"
+: >> "$seen" 2>/dev/null
+
+# Rules this session has not been handed yet. When there are none, nothing below
+# can add anything.
+seen_names=()
+[[ -r "$seen" ]] && mapfile -t seen_names < "$seen"
+pending=0
+for rule in "$RULES_DIR"/*.md; do
+    [[ -f "$rule" ]] || continue
+    name="${rule##*/}"
+    for s in "${seen_names[@]}"; do
+        [[ "$s" == "$name" ]] && continue 2
+    done
+    pending=1
+    break
+done
+(( pending )) || exit 0
 
 # Normalize the edited path to a project-relative path. Both sides go through the
 # same helper, so C:\... (Git Bash), /mnt/c/... (WSL) and a mix of the two line up;
 # the prefix test ignores case because Windows paths do.
-fp="$(harness_to_unix "$file_path")"
-proj="$(harness_to_unix "${CLAUDE_PROJECT_DIR:-${PROJECT_DIR:-$PWD}}")"
+_harness_unix_into fp "$file_path"
+proj="${_HARNESS_PROJECT:-${PROJECT_DIR:-$PWD}}"
 proj="${proj%/}"
 relpath="$fp"
 if [[ -n "$proj" && "${fp,,}" == "${proj,,}/"* ]]; then
     relpath="${fp:${#proj}+1}"
 fi
 
-seen="/tmp/claude-rules-injected-$session_id"
-touch "$seen" 2>/dev/null
+# The text a contains: string is looked for in: what the edit writes (stdin) and the
+# file as it is on disk. Only an .ahk file is searched.
+text_args=()
+if [[ "${relpath,,}" == *.ahk ]]; then
+    text_args=(phase=text -)
+    [[ -f "$fp" ]] && text_args+=("$fp")
+fi
+seen_args=()
+[[ -r "$seen" ]] && seen_args=(phase=seen "$seen")
+seen_out=""
+[[ -w "$seen" ]] && seen_out="$seen"
 
-# get_list KEY FILE: the items of a list in a rule's YAML frontmatter, one per
-# line. A trailing carriage return is dropped from every line first: a checkout
-# with core.autocrlf=true hands these files over with CRLF endings, and "---\r"
-# is not "---".
-get_list() {
-    awk -v key="$1" '
-        {sub(/\r$/, "")}
-        NR==1 && $0=="---" {fm=1; next}
-        fm==1 && $0=="---" {exit}
-        fm==1 && $0 ~ ("^" key ":") {inp=1; next}
-        fm==1 && inp==1 && /^[[:space:]]*-[[:space:]]*/ {
-            line=$0; sub(/^[[:space:]]*-[[:space:]]*/,"",line)
-            gsub(/^["'"'"']|["'"'"']$/,"",line)
-            print line; next
-        }
-        fm==1 && inp==1 && /^[^[:space:]-]/ {inp=0}
-    ' "$2"
-}
-
-# get_scalar KEY FILE: a one-line `key: value` from the frontmatter.
-get_scalar() {
-    awk -v key="$1" '
-        {sub(/\r$/, "")}
-        NR==1 && $0=="---" {fm=1; next}
-        fm==1 && $0=="---" {exit}
-        fm==1 && $0 ~ ("^" key ":[[:space:]]*[^[:space:]]") {
-            line=$0; sub("^" key ":[[:space:]]*","",line)
-            gsub(/^["'"'"']|["'"'"']$/,"",line)
-            print line; exit
-        }
-    ' "$2"
-}
-
-# Rule body with the frontmatter stripped. Only the first two "---" lines are the
+# Every rule in one pass. A trailing carriage return is dropped from every line
+# first: a checkout with core.autocrlf=true hands these files over with CRLF
+# endings, and "---\r" is not "---". Only the first two "---" lines are the
 # frontmatter fence; a later one is a horizontal rule in the body and stays.
-get_body() {
-    awk '
-        {sub(/\r$/, "")}
-        NR==1 && $0!="---" {f=2}
-        f<2 && $0=="---" {f++; next}
-        f==2 {print}
-    ' "$1"
-}
-
-# Convert a path glob to an anchored ERE. Handles **, *, ? without letting the
-# expansion of ** (-> .*) be re-processed by the single-* rule (placeholders).
-glob_to_re() {
-    local g
-    g=$(printf '%s' "$1" | sed -E 's/[][(){}.^$+|]/\\&/g')
-    g=${g//'**/'/$'\x01'}
-    g=${g//'**'/$'\x02'}
-    g=${g//'*'/'[^/]*'}
-    g=${g//'?'/'[^/]'}
-    g=${g//$'\x01'/'(.*/)?'}
-    g=${g//$'\x02'/'.*'}
-    printf '^%s$' "$g"
-}
-
-matches() { # relpath rulefile -> 0 if a glob or a contains string matches
-    local glob re needle hit=1
-    shopt -s nocasematch
-    while IFS= read -r glob; do
-        [[ -z "$glob" ]] && continue
-        re=$(glob_to_re "$glob")
-        if [[ "$1" =~ $re ]]; then hit=0; break; fi
-    done < <(get_list paths "$2")
-    if [[ $hit -ne 0 && "$1" == *.ahk ]]; then
-        while IFS= read -r needle; do
-            [[ -z "$needle" ]] && continue
-            if [[ "$incoming" == *"$needle"* ]] \
-                    || { [[ -f "$fp" ]] && grep -qiF -- "$needle" "$fp" 2>/dev/null; }; then
-                hit=0; break
-            fi
-        done < <(get_list contains "$2")
-    fi
-    shopt -u nocasematch
-    return $hit
-}
-
-# build: fork rules are for the +Console fork only.
-build_ok() {
-    local build
-    build="$(get_scalar build "$1")"
-    [[ "${build,,}" != fork || "${AHK_DIAG_JSON:-0}" == 1 ]]
-}
-
-combined=""
-for rule in "$RULES_DIR"/*.md; do
-    [[ -f "$rule" ]] || continue
-    name=$(basename "$rule")
-    grep -qxF "$name" "$seen" 2>/dev/null && continue          # already injected this session
-    matches "$relpath" "$rule" || continue
-    build_ok "$rule" || continue
-    echo "$name" >> "$seen"
-    combined+="## Rule: ${name%.md} (auto-loaded for \`$relpath\`)
-
-$(get_body "$rule")
-
-"
-done
+# Matched rules are printed as the context and appended to the session's list.
+combined=$(RELPATH="$relpath" SEEN_OUT="$seen_out" DIAG="${AHK_DIAG_JSON:-0}" awk -v sq="'" '
+    function unquote(v) {
+        gsub("^[\"" sq "]|[\"" sq "]$", "", v)
+        return v
+    }
+    # A path glob as an anchored ERE: ** crosses directories, * and ? stay inside one.
+    function glob_re(g,    out, i, c, len) {
+        out = ""
+        len = length(g)
+        for (i = 1; i <= len; i++) {
+            c = substr(g, i, 1)
+            if (c == "*") {
+                if (substr(g, i + 1, 1) != "*") out = out "[^/]*"
+                else if (substr(g, i + 2, 1) == "/") { out = out "(.*/)?"; i += 2 }
+                else { out = out ".*"; i++ }
+            }
+            else if (c == "?") out = out "[^/]"
+            else if (c == "^" || c == "\\") out = out "\\" c
+            else if (index("[](){}.$+|", c)) out = out "[" c "]"
+            else out = out c
+        }
+        return "^" out "$"
+    }
+    { sub(/\r$/, "") }
+    phase == "seen" { if ($0 != "") seen[$0] = 1; next }
+    phase == "text" { hay = hay "\n" tolower($0); next }
+    FNR == 1 {
+        n++
+        name[n] = FILENAME
+        sub(/.*\//, "", name[n])
+        key = ""
+        fm = ($0 == "---") ? 1 : 2
+        if (fm == 1) next
+    }
+    fm == 1 {
+        if ($0 == "---") { fm = 2; next }
+        if ($0 ~ /^[^[:space:]-]/) {
+            key = ""
+            if ($0 ~ /^paths:/) key = "paths"
+            else if ($0 ~ /^contains:/) key = "contains"
+            else if ($0 ~ /^build:[[:space:]]*[^[:space:]]/ && !(n in build)) {
+                v = $0
+                sub(/^build:[[:space:]]*/, "", v)
+                build[n] = unquote(v)
+            }
+        }
+        else if (key != "" && $0 ~ /^[[:space:]]*-/) {
+            v = $0
+            sub(/^[[:space:]]*-[[:space:]]*/, "", v)
+            v = unquote(v)
+            if (v == "") next
+            if (key == "paths") globs[n] = globs[n] "\n" v
+            else needles[n] = needles[n] "\n" v
+        }
+        next
+    }
+    { body[n] = body[n] $0 "\n" }
+    END {
+        relpath = ENVIRON["RELPATH"]
+        rel = tolower(relpath)
+        is_ahk = rel ~ /\.ahk$/
+        for (i = 1; i <= n; i++) {
+            if (name[i] in seen) continue
+            hit = 0
+            k = split(substr(globs[i], 2), list, "\n")
+            for (j = 1; j <= k && !hit; j++)
+                if (rel ~ glob_re(tolower(list[j]))) hit = 1
+            if (!hit && is_ahk && needles[i] != "") {
+                k = split(substr(needles[i], 2), list, "\n")
+                for (j = 1; j <= k && !hit; j++)
+                    if (index(hay, tolower(list[j]))) hit = 1
+            }
+            if (!hit) continue
+            if (tolower(build[i]) == "fork" && ENVIRON["DIAG"] != "1") continue
+            text = body[i]
+            sub(/\n+$/, "", text)
+            printf "## Rule: %s (auto-loaded for `%s`)\n\n%s\n\n", substr(name[i], 1, length(name[i]) - 3), relpath, text
+            if (ENVIRON["SEEN_OUT"] != "") print name[i] >> ENVIRON["SEEN_OUT"]
+        }
+    }
+' "${seen_args[@]}" phase=rule "$RULES_DIR"/*.md "${text_args[@]}" <<<"$incoming")
 
 [[ -z "$combined" ]] && exit 0
 
